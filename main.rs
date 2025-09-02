@@ -6,18 +6,142 @@ const CANVAS_WIDTH: usize = 800;
 const CANVAS_HEIGHT: usize = 600;
 const RECT_WIDTH: u32 = 40;
 const RECT_HEIGHT: u32 = 40;
+const RECT_VEL: f32 = 1000.0;
+const RECTS_CAP: usize = 100;
+const RECT_AREA_THRESHOLD: f32 = 10.0;
 const FPS: usize = 30;
+const DELTA_TIME: f32 = 1.0 / FPS as f32;
 const VIDEO_DURATION: f32 = 10.0;
 const OUTPUT_FILE_PATH: &str = "output.y4m";
-const FOREGROUND: u32 = 0x181818;
-const BACKGROUND: u32 = 0xAA9999;
-
+const BACKGROUND: u32 = 0x181818;
+const SPLIT_REDUCE_FACTOR: f32 = 0.90;
 
 #[derive(Default)]
 struct Frame {
     y_plane: Vec<u8>,
     cb_plane: Vec<u8>,
     cr_plane: Vec<u8>,
+}
+
+struct Rect {
+    x: f32,
+    y: f32,
+    dx: f32,
+    dy: f32,
+    w: f32,
+    h: f32,
+}
+
+#[derive(Copy, Clone)]
+enum Orient {
+    Vert,
+    Horz,
+}
+
+impl Rect {
+    fn hitbox(&self) -> (i32, i32, u32, u32) {
+        (self.x as i32, self.y as i32, self.w as u32, self.h as u32)
+    }
+
+    fn area(&self) -> f32 {
+        self.w * self.h
+    }
+
+    fn split(self, orient: Orient) -> (Rect, Rect) {
+        use Orient::*;
+        match orient {
+            Vert => {
+                let left = Rect {
+                    x: self.x,
+                    y: self.y,
+                    dx: self.dx,
+                    dy: -self.dy,
+                    w: self.w * SPLIT_REDUCE_FACTOR,
+                    h: self.h * SPLIT_REDUCE_FACTOR,
+                };
+
+                let right = Rect {
+                    x: self.x,
+                    y: self.y,
+                    dx: -self.dx,
+                    dy: -self.dy,
+                    w: self.w * SPLIT_REDUCE_FACTOR,
+                    h: self.h * SPLIT_REDUCE_FACTOR,
+                };
+                (left, right)
+            },
+            Horz => {
+                let left = Rect {
+                    x: self.x,
+                    y: self.y,
+                    dx: -self.dx,
+                    dy: self.dy,
+                    w: self.w * SPLIT_REDUCE_FACTOR,
+                    h: self.h * SPLIT_REDUCE_FACTOR,
+                };
+
+                let right = Rect {
+                    x: self.x,
+                    y: self.y,
+                    dx: -self.dx,
+                    dy: -self.dy,
+                    w: self.w * SPLIT_REDUCE_FACTOR,
+                    h: self.h * SPLIT_REDUCE_FACTOR,
+                };
+                (left, right)
+            }
+        }
+    }
+
+    fn update(&mut self) -> Option<Orient> {
+        let nx = self.x + self.dx * RECT_VEL * DELTA_TIME;
+        let ny = self.y + self.dy * RECT_VEL * DELTA_TIME;
+
+        if nx + self.w >= CANVAS_WIDTH as f32 || nx <= 0.0 {
+            return Some(Orient::Horz);
+        }
+        if ny + self.h >= CANVAS_HEIGHT as f32 || ny <= 0.0 {
+            return Some(Orient::Vert);
+        }
+        self.x = nx;
+        self.y = ny;
+
+        None
+    }
+}
+
+fn hsl2rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
+    let mut r = (((0.0 + h*6.0).rem_euclid(6.0) - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+    let mut g = (((4.0 + h*6.0).rem_euclid(6.0) - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+    let mut b = (((2.0 + h*6.0).rem_euclid(6.0) - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+    let t = 1.0-(2.0*l-1.0).abs();
+    r = l + s * (r - 0.5) * t;
+    g = l + s * (g - 0.5) * t;
+    b = l + s * (b - 0.5) * t;
+    (r, g, b)
+}
+fn fill_gradient_rect_rba(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32)) {
+    let w = canvas_stride as i32;
+    let h = canvas.len() as i32 / w;
+    let (rx, ry, rw, rh) = rect;
+
+    for dy in 0..rh {
+        for dx in 0..rw {
+            let x = rx + dx as i32;
+            let y = ry + dy as i32;
+
+            if (0..w).contains(&x) && (0..h).contains(&y) {
+                let u = x as f32 / w as f32;
+                let v = y as f32 / h as f32;
+                let (rf, gf, bf) = hsl2rgb((u + v) * 2.0, 1.0, 0.80);                 
+
+                canvas[(y as usize)*canvas_stride + x as usize] = 
+                    ((rf * 255.0) as u32) << (8*2) |
+                    ((gf * 255.0) as u32) << (8*1) |
+                    ((bf * 255.0) as u32) << (8*0);
+            }
+        }
+    }
 }
 
 fn convert_rgb_to_ycbcr(pixel: u32) -> (u8, u8, u8) { 
@@ -33,6 +157,7 @@ fn convert_rgb_to_ycbcr(pixel: u32) -> (u8, u8, u8) {
         cr.round().clamp(16.0, 240.0) as u8,
     )
 }
+
 
 fn fill_rect_rba(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32), color: u32) {
     let w = canvas_stride as i32;
@@ -78,31 +203,46 @@ fn main() -> io::Result<()> {
     
     let mut sink = BufWriter::new(File::create(OUTPUT_FILE_PATH)?);
     writeln!(&mut sink, "YUV4MPEG2 W{} H{} F{}:1 Ip A1:1 C444", CANVAS_WIDTH, CANVAS_HEIGHT, FPS)?;
-    let mut rect_x: i32 = 0;
-    let mut rect_y: i32 = 0;
-    let mut dx: i32 = 10;
-    let mut dy: i32 = 10;
+    let mut rects = Vec::<Rect>::new();
+    let mut to_split = Vec::<(usize, Orient)>::new();
+    rects.push(Rect {
+        x: 30.0, y: 100.0,
+        dx: 0.7, dy: 0.8,
+        w: RECT_WIDTH as f32, h: RECT_HEIGHT as f32
+    });
 
     
     for frame_index in 0..frames_count {
-
-        fill_rect_rba(&mut canvas, CANVAS_WIDTH, (rect_x, rect_y, RECT_WIDTH, RECT_HEIGHT), FOREGROUND);
+        for rect in rects.iter() {
+            fill_gradient_rect_rba(&mut canvas, CANVAS_WIDTH, rect.hitbox());
+        }
         // Convert to YCbCr frame
         canvas_as_frame(&canvas, &mut frame);
         save_as_frame(&mut sink, &frame)?;
 
-        // Erase rectangle (draw background)
-        fill_rect_rba(&mut canvas, CANVAS_WIDTH, (rect_x, rect_y, RECT_WIDTH, RECT_HEIGHT), BACKGROUND);
+     // Erase rectangle (draw background)
+        for rect in rects.iter() {
+            fill_rect_rba(&mut canvas, CANVAS_WIDTH, rect.hitbox(), BACKGROUND);
+        }
 
-        // Update position
-        rect_x += dx;
-        rect_y += dy;
-        if rect_x < 0 || rect_x + RECT_WIDTH as i32 > CANVAS_WIDTH as i32 {
-            dx *= -1;
+        for (index, rect) in rects.iter_mut().enumerate() {
+            if let Some(collision) = rect.update() {
+                to_split.push((index, collision));
+            }
         }
-        if rect_y < 0 || rect_y + RECT_HEIGHT as i32 > CANVAS_HEIGHT as i32 {
-            dy *= -1;
+        for (index, collision) in to_split.iter().rev() {
+            let rect = rects.remove(*index);
+            let (left, right) = rect.split(*collision);
+
+            if rects.len() < RECTS_CAP && left.area() >= RECT_AREA_THRESHOLD {
+                rects.push(left);
+            }
+            if rects.len() < RECTS_CAP && right.area() >= RECT_AREA_THRESHOLD {
+                rects.push(right);
+            }
         }
+        to_split.clear();
+
 
         let progress = (frame_index as f32 / frames_count as f32 * 100.0).round() as usize;
         print!("Progress: {}%\r", progress);

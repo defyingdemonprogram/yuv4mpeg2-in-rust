@@ -24,7 +24,7 @@ This is followed by space-separated parameters, where the required ones specify 
   * `It` → **Top field first** (first field contains even lines, displayed before odd lines).
   * `Ib` → **Bottom field first** (first field contains odd lines, displayed before even lines).
   * `Im` → **Mixed modes** (interlacing mode defined per-frame in the FRAME header).
-=
+
 **Example header:**
 
 ```plaintext
@@ -53,6 +53,81 @@ Thus, the storage looks like:
 YYYY... CbCbCb... CrCrCr...
 ```
 
+### **RGB to YCbCr Conversion**
+
+**Input:**
+
+* $R, G, B \in [0, 255]$ (8-bit RGB values)
+
+**Output (BT.601, Studio Range):**
+
+* $Y \in [16, 235]$
+* $Cb, Cr \in [16, 240]$
+
+$$
+\begin{aligned}
+Y  &= 16.0 + \frac{65.481 \cdot R + 128.553 \cdot G + 24.966 \cdot B}{255.0} \\
+Cb &= 128.0 + \frac{-37.797 \cdot R - 74.203 \cdot G + 112.0 \cdot B}{255.0} \\
+Cr &= 128.0 + \frac{112.0 \cdot R - 93.786 \cdot G - 18.214 \cdot B}{255.0}
+\end{aligned}
+$$
+
+### **HSL to RGB Conversion**
+
+**Input:**
+
+* $H \in [0^\circ, 360^\circ)$ — hue in degrees
+* $S \in [0, 1]$ — saturation
+* $L \in [0, 1]$ — lightness
+
+**Output:**
+
+* $R, G, B \in [0, 255]$
+
+**Step 1: Compute Chroma (C)**
+
+$$
+C = (1 - |2L - 1|) \cdot S
+$$
+
+**Step 2: Compute X**
+
+$$
+X = C \cdot \left(1 - \left| \left(\frac{H}{60} \mod 2\right) - 1 \right| \right)
+$$
+
+**Step 3: Compute m**
+
+$$
+m = L - \frac{C}{2}
+$$
+
+**Step 4: Determine temporary RGB components $(R', G', B')$**
+
+$$
+(R', G', B') = 
+\begin{cases}
+(C, X, 0) & \text{if } 0^\circ \leq H < 60^\circ \\
+(X, C, 0) & \text{if } 60^\circ \leq H < 120^\circ \\
+(0, C, X) & \text{if } 120^\circ \leq H < 180^\circ \\
+(0, X, C) & \text{if } 180^\circ \leq H < 240^\circ \\
+(X, 0, C) & \text{if } 240^\circ \leq H < 300^\circ \\
+(C, 0, X) & \text{if } 300^\circ \leq H < 360^\circ \\
+\end{cases}
+$$
+
+**Step 5: Final RGB values**
+
+$$
+\begin{aligned}
+R &= (R' + m) \cdot 255 \\
+G &= (G' + m) \cdot 255 \\
+B &= (B' + m) \cdot 255
+\end{aligned}
+$$
+
+Clamp final $R, G, B$ to the \[0, 255] range.
+
 ### References
 
 * [YUV4MPEG2 - Wiki Multimedia](https://wiki.multimedia.cx/index.php/YUV4MPEG2)
@@ -60,3 +135,4 @@ YYYY... CbCbCb... CrCrCr...
 * [YCbCr - Wiki Multimedia](https://wiki.multimedia.cx/index.php/YCbCr)
 * [Chroma Subsampling — Wikipedia](https://en.wikipedia.org/wiki/Chroma_subsampling)
 * [MPEG-2 — Wikipedia](https://en.wikipedia.org/wiki/MPEG-2)
+* [HSL and HSV - Wikipedia](https://en.wikipedia.org/wiki/HSL_and_HSV)
