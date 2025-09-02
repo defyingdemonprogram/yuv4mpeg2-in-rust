@@ -3,7 +3,7 @@
 ### Getting Started
 
 ```bash
-rustc main.rs
+rustc -C opt-level=3 main.rs
 ./main
 ```
 

@@ -1,6 +1,5 @@
 use std::fs::File;
-use std::io;
-use std::io::{Write, BufWriter};
+use std::io::{self, Write, BufWriter};
 
 const CANVAS_WIDTH: usize = 800;
 const CANVAS_HEIGHT: usize = 600;
@@ -120,7 +119,7 @@ fn hsl2rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     b = l + s * (b - 0.5) * t;
     (r, g, b)
 }
-fn fill_gradient_rect_rba(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32)) {
+fn fill_gradient_rect_rgb(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32)) {
     let w = canvas_stride as i32;
     let h = canvas.len() as i32 / w;
     let (rx, ry, rw, rh) = rect;
@@ -158,8 +157,7 @@ fn convert_rgb_to_ycbcr(pixel: u32) -> (u8, u8, u8) {
     )
 }
 
-
-fn fill_rect_rba(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32), color: u32) {
+fn fill_rect_rgb(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32), color: u32) {
     let w = canvas_stride as i32;
     let h = canvas.len() as i32 / w;
     let (rx, ry, rw, rh) = rect;
@@ -198,7 +196,7 @@ fn save_as_frame(sink: &mut impl Write, frame: &Frame) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let frames_count: usize = (FPS as f32 * VIDEO_DURATION).floor() as usize;
-    let mut canvas: [u32; CANVAS_WIDTH*CANVAS_HEIGHT] = [BACKGROUND; CANVAS_WIDTH*CANVAS_HEIGHT];
+    let mut canvas = vec![BACKGROUND; CANVAS_WIDTH*CANVAS_HEIGHT];
     let mut frame: Frame = Frame::default();
     
     let mut sink = BufWriter::new(File::create(OUTPUT_FILE_PATH)?);
@@ -211,28 +209,28 @@ fn main() -> io::Result<()> {
         w: RECT_WIDTH as f32, h: RECT_HEIGHT as f32
     });
 
-    
     for frame_index in 0..frames_count {
         for rect in rects.iter() {
-            fill_gradient_rect_rba(&mut canvas, CANVAS_WIDTH, rect.hitbox());
+            fill_gradient_rect_rgb(&mut canvas, CANVAS_WIDTH, rect.hitbox());
         }
         // Convert to YCbCr frame
         canvas_as_frame(&canvas, &mut frame);
         save_as_frame(&mut sink, &frame)?;
 
-     // Erase rectangle (draw background)
+        // Erase rectangle (draw background)
         for rect in rects.iter() {
-            fill_rect_rba(&mut canvas, CANVAS_WIDTH, rect.hitbox(), BACKGROUND);
+            fill_rect_rgb(&mut canvas, CANVAS_WIDTH, rect.hitbox(), BACKGROUND);
         }
 
+        // Update positions and track splits
         for (index, rect) in rects.iter_mut().enumerate() {
-            if let Some(collision) = rect.update() {
-                to_split.push((index, collision));
+            if let Some(orient) = rect.update() {
+                to_split.push((index, orient));
             }
         }
-        for (index, collision) in to_split.iter().rev() {
+        for (index, orient) in to_split.iter().rev() {
             let rect = rects.remove(*index);
-            let (left, right) = rect.split(*collision);
+            let (left, right) = rect.split(*orient);
 
             if rects.len() < RECTS_CAP && left.area() >= RECT_AREA_THRESHOLD {
                 rects.push(left);
