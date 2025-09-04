@@ -1,10 +1,13 @@
-const RECT_WIDTH: u32 = 40;
-const RECT_HEIGHT: u32 = 40;
+const RECT_WIDTH: u32 = 80;
+const RECT_HEIGHT: u32 = 80;
 const RECT_VEL: f32 = 1000.0;
+const RECT_NOTE_STEP: i32 = 3;
 const RECTS_CAP: usize = 100;
-const RECT_AREA_THRESHOLD: f32 = 10.0;
+const RECT_AREA_THRESHOLD: f32 = 778.09;
 const SPLIT_REDUCE_FACTOR: f32 = 0.90;
 
+const BEEP_DURATION: f32 = 0.2;
+const BEEP_VOLUME: f32 = 0.05;
 
 struct Rect {
     x: f32,
@@ -13,6 +16,7 @@ struct Rect {
     dy: f32,
     w: f32,
     h: f32,
+    note: i32,
 }
 
 #[derive(Copy, Clone)]
@@ -30,6 +34,14 @@ impl Rect {
         self.w * self.h
     }
 
+    fn bounce(mut self, orient: Orient) -> Rect {
+        match orient {
+            Orient::Vert => self.dy *= -1.0,
+            Orient::Horz => self.dx *= -1.0,
+        }
+        self
+    }
+
     fn split(self, orient: Orient) -> (Rect, Rect) {
         match orient {
             Orient::Vert => {
@@ -40,6 +52,7 @@ impl Rect {
                     dy: -self.dy,
                     w: self.w * SPLIT_REDUCE_FACTOR,
                     h: self.h * SPLIT_REDUCE_FACTOR,
+                    note: self.note + RECT_NOTE_STEP,
                 };
 
                 let right = Rect {
@@ -49,6 +62,7 @@ impl Rect {
                     dy: -self.dy,
                     w: self.w * SPLIT_REDUCE_FACTOR,
                     h: self.h * SPLIT_REDUCE_FACTOR,
+                    note: self.note + RECT_NOTE_STEP,
                 };
                 (left, right)
             },
@@ -60,6 +74,7 @@ impl Rect {
                     dy: self.dy,
                     w: self.w * SPLIT_REDUCE_FACTOR,
                     h: self.h * SPLIT_REDUCE_FACTOR,
+                    note: self.note + RECT_NOTE_STEP,
                 };
 
                 let right = Rect {
@@ -69,6 +84,7 @@ impl Rect {
                     dy: -self.dy,
                     w: self.w * SPLIT_REDUCE_FACTOR,
                     h: self.h * SPLIT_REDUCE_FACTOR,
+                    note: self.note + RECT_NOTE_STEP,
                 };
                 (left, right)
             }
@@ -144,11 +160,59 @@ fn fill_rect_rgb(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32,
     }
 }
 
+struct Beep {
+    freq: f32,
+    duration: f32,
+}
+
+#[derive(Default)]
+struct Beeper {
+    beeps: Vec<Beep>,
+    time: f32,
+}
+
+impl Beeper {
+    fn beep(&mut self, freq: f32, duration: f32) {
+        self.beeps.push(Beep{freq, duration})
+    }
+
+    fn update(&mut self, samples: &mut [f32], sample_rate: usize) {
+        use std::f32::consts::PI;
+
+        let sample_step = 1.0 / sample_rate as f32;
+        for sample in samples {
+            *sample = 0.0;
+            for beep in self.beeps.iter_mut() {
+                if beep.duration > 0.0 {
+                    let p = beep.duration / BEEP_DURATION;
+                    let fader = if p >= 0.95 {
+                        1.0 - (p - 0.95)/0.05
+                    } else if p <= 0.05 {
+                        p / 0.05
+                    } else {
+                        1.0
+                    };
+
+                    *sample += (2.0 * PI * beep.freq * self.time).sin() * BEEP_VOLUME * fader;
+                    beep.duration -= sample_step;
+                }
+            }
+            self.time += sample_step;
+        }
+        self.beeps.retain(|beep| beep.duration > 0.0);
+    }
+}
+
 pub struct State {
     rects: Vec<Rect>,
     to_split: Vec<(usize, Orient)>,
     width: f32,
     height: f32,
+    beeper: Beeper,
+}
+
+fn freq_of_note(note: i32) -> f32 {
+    440.0 * (2.0f32).powf(1.0/12.0).powf(note as f32)
 }
 
 impl State {
@@ -157,13 +221,15 @@ impl State {
         rects.push(Rect {
             x: 30.0, y: 100.0,
             dx: 0.7, dy: 0.8,
-            w: RECT_WIDTH as f32, h: RECT_HEIGHT as f32
+            w: RECT_WIDTH as f32, h: RECT_HEIGHT as f32,
+            note: -24,
         });
         Self {
             rects,
             to_split: Vec::new(),
-            width, 
-            height
+            width,
+            height,
+            beeper: Beeper::default()
         }
     }
 
@@ -171,6 +237,10 @@ impl State {
         for rect in self.rects.iter() {
             fill_gradient_rect_rgb(canvas, canvas_stride, rect.hitbox());
         }
+    }
+
+    pub fn sound(&mut self, sample: &mut [f32], sample_rate: usize) {
+        self.beeper.update(sample, sample_rate);
     }
 
     pub fn update(&mut self, delta_time: f32) {
@@ -182,8 +252,9 @@ impl State {
 
         for (index, orient) in self.to_split.iter().rev() {
             let rect = self.rects.remove(*index);
-            let (left, right) = rect.split(*orient);
+            self.beeper.beep(freq_of_note(rect.note), BEEP_DURATION);
 
+            let (left, right) = rect.split(*orient);
             if self.rects.len() < RECTS_CAP && left.area() >= RECT_AREA_THRESHOLD {
                 self.rects.push(left);
             }
@@ -194,5 +265,3 @@ impl State {
         self.to_split.clear();
     }
 }
-
-

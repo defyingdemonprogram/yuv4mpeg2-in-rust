@@ -8,9 +8,11 @@ const CANVAS_WIDTH: usize = 800;
 const CANVAS_HEIGHT: usize = 600;
 const FPS: usize = 30;
 const DELTA_TIME: f32 = 1.0 / FPS as f32;
-const VIDEO_DURATION: f32 = 10.0;
-const OUTPUT_FILE_PATH: &str = "output.y4m";
+const VIDEO_DURATION: f32 = 8.0;
+const VIDEO_OUTPUT_FILE_PATH: &str = "output.y4m";
+const AUDIO_OUTPUT_FILE_PATH: &str = "output.pcm";
 const BACKGROUND: u32 = 0x181818;
+const SOUND_SAMPLE_RATE: usize = 48000;
 
 #[derive(Default)]
 struct Frame {
@@ -56,18 +58,26 @@ fn save_as_frame(sink: &mut impl Write, frame: &Frame) -> io::Result<()> {
 fn main() -> io::Result<()> {
     let frames_count: usize = (FPS as f32 * VIDEO_DURATION).floor() as usize;
     let mut canvas = vec![BACKGROUND; CANVAS_WIDTH*CANVAS_HEIGHT];
+    let mut sound = vec![0.0; (DELTA_TIME * SOUND_SAMPLE_RATE as f32).floor() as usize];
     let mut state = State::new(CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32);
     let mut frame = Frame::default();
     
-    let mut sink = BufWriter::new(File::create(OUTPUT_FILE_PATH)?);
-    writeln!(&mut sink, "YUV4MPEG2 W{} H{} F{}:1 Ip A1:1 C444", CANVAS_WIDTH, CANVAS_HEIGHT, FPS)?;
+    let mut video_sink = BufWriter::new(File::create(VIDEO_OUTPUT_FILE_PATH)?);
+    let mut audio_sink = BufWriter::new(File::create(AUDIO_OUTPUT_FILE_PATH)?);
+    writeln!(&mut video_sink, "YUV4MPEG2 W{} H{} F{}:1 Ip A1:1 C444", CANVAS_WIDTH, CANVAS_HEIGHT, FPS)?;
 
     for frame_index in 0..frames_count {
         canvas.fill(BACKGROUND);
         state.render(&mut canvas, CANVAS_WIDTH);
         // Convert to YCbCr frame
         canvas_as_frame(&canvas, &mut frame);
-        save_as_frame(&mut sink, &frame)?;
+        save_as_frame(&mut video_sink, &frame)?;
+
+        sound.fill(0.0);
+        state.sound(&mut sound, SOUND_SAMPLE_RATE);
+        for sample in sound.iter() {
+            audio_sink.write(&sample.to_le_bytes())?;
+        }
 
         state.update(DELTA_TIME);
         let progress = (frame_index as f32 / frames_count as f32 * 100.0).round() as usize;
@@ -76,11 +86,12 @@ fn main() -> io::Result<()> {
     }
 
     // Flush the buffer
-    sink.flush().map_err(|e| {
+    video_sink.flush().map_err(|e| {
         io::Error::new(e.kind(), format!("Failed to flush file: {}", e))
     })?;
 
     println!("[INFO]: Generated {} frames", frames_count);
-    println!("[INFO]: Generated output file: `{}`", OUTPUT_FILE_PATH);
+    println!("[INFO]: Generated video file: `{}`", VIDEO_OUTPUT_FILE_PATH);
+    println!("[INFO]: Generated audio file: `{}`", AUDIO_OUTPUT_FILE_PATH);
     Ok(())
 }
