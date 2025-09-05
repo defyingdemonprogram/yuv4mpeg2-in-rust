@@ -128,6 +128,15 @@ $$
 
 Clamp final $R, G, B$ to the \[0, 255] range.
 
+### Foreign Function Interface
+**Foreign Function Interface (FFI)** in Rust allows interoperability between Rust and other programming languages, most commonly C. Rust's FFI enables calling functions written in C (or exposing Rust functions to C), making it ideal for performance-critical applications, system-level programming, or reusing existing C libraries.
+
+
+**Why Use FFI in Rust?**
+* **Interoperability**: Use mature C libraries in Rust projects without rewriting them.
+* **Performance**: Combine Rust’s safety and modern syntax with the speed of native C code.
+* **Portability**: Interface with platform APIs or legacy systems written in other languages.
+
 ### References
 
 * [YUV4MPEG2 - Wiki Multimedia](https://wiki.multimedia.cx/index.php/YUV4MPEG2)
@@ -136,3 +145,6 @@ Clamp final $R, G, B$ to the \[0, 255] range.
 * [Chroma Subsampling — Wikipedia](https://en.wikipedia.org/wiki/Chroma_subsampling)
 * [MPEG-2 — Wikipedia](https://en.wikipedia.org/wiki/MPEG-2)
 * [HSL and HSV - Wikipedia](https://en.wikipedia.org/wiki/HSL_and_HSV)
+* [Foreign Function Interface - Rust Documentation](https://doc.rust-lang.org/nomicon/ffi.html)
+* [std::os::raw - Rust Docs](https://doc.rust-lang.org/std/os/raw/index.html)
+* [GLFW - Documentation](https://www.glfw.org/documentation.html)
