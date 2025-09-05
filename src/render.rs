@@ -1,5 +1,3 @@
-mod sim;
-
 use std::fs::File;
 use std::io::{self, Write, BufWriter};
 use sim::*;
@@ -55,7 +53,7 @@ fn save_as_frame(sink: &mut impl Write, frame: &Frame) -> io::Result<()> {
     Ok(())
 }
 
-fn main() -> io::Result<()> {
+pub fn main() -> io::Result<()> {
     let frames_count: usize = (FPS as f32 * VIDEO_DURATION).floor() as usize;
     let mut canvas = vec![BACKGROUND; CANVAS_WIDTH*CANVAS_HEIGHT];
     let mut sound = vec![0.0; (DELTA_TIME * SOUND_SAMPLE_RATE as f32).floor() as usize];

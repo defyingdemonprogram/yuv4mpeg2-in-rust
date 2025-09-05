@@ -130,7 +130,7 @@ unsafe fn link_shaders_into_program(shaders: &[GLuint]) -> GLuint {
 }
 
 
-fn main() {
+pub fn main() {
      unsafe {
          glfwSetErrorCallback(glfw_error_callback);
 

@@ -31,15 +31,7 @@ impl Rect {
     }
 
     fn area(&self) -> f32 {
-        self.w * self.h
-    }
-
-    fn bounce(mut self, orient: Orient) -> Rect {
-        match orient {
-            Orient::Vert => self.dy *= -1.0,
-            Orient::Horz => self.dx *= -1.0,
-        }
-        self
+        self.w.abs() * self.h.abs()
     }
 
     fn split(self, orient: Orient) -> (Rect, Rect) {
@@ -118,6 +110,7 @@ fn hsl2rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     b = l + s * (b - 0.5) * t;
     (r, g, b)
 }
+
 fn fill_gradient_rect_rgb(canvas: &mut [u32], canvas_stride: usize, rect: (i32, i32, u32, u32)) {
     let w = canvas_stride as i32;
     let h = canvas.len() as i32 / w;
@@ -180,7 +173,7 @@ impl Beeper {
         use std::f32::consts::PI;
 
         let sample_step = 1.0 / sample_rate as f32;
-        for sample in samples {
+        for sample in samples.iter_mut() {
             *sample = 0.0;
             for beep in self.beeps.iter_mut() {
                 if beep.duration > 0.0 {
@@ -212,7 +205,7 @@ pub struct State {
 }
 
 fn freq_of_note(note: i32) -> f32 {
-    440.0 * (2.0f32).powf(1.0/12.0).powf(note as f32)
+    440.0 * (2.0f32).powf(note as f32 / 12.0)
 }
 
 impl State {
@@ -229,7 +222,7 @@ impl State {
             to_split: Vec::new(),
             width,
             height,
-            beeper: Beeper::default()
+            beeper: Beeper::default(),
         }
     }
 
@@ -239,8 +232,8 @@ impl State {
         }
     }
 
-    pub fn sound(&mut self, sample: &mut [f32], sample_rate: usize) {
-        self.beeper.update(sample, sample_rate);
+    pub fn sound(&mut self, samples: &mut [f32], sample_rate: usize) {
+        self.beeper.update(samples, sample_rate);
     }
 
     pub fn update(&mut self, delta_time: f32) {
