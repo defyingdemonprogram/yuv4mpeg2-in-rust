@@ -148,3 +148,5 @@ Clamp final $R, G, B$ to the \[0, 255] range.
 * [Foreign Function Interface - Rust Documentation](https://doc.rust-lang.org/nomicon/ffi.html)
 * [std::os::raw - Rust Docs](https://doc.rust-lang.org/std/os/raw/index.html)
 * [GLFW - Documentation](https://www.glfw.org/documentation.html)
+* [PulseAudio - Freedesktop Documentation](https://www.freedesktop.org/wiki/Software/PulseAudio/Documentation/Developer/)
+* [pacat-simple.c -- Example project](https://0pointer.de/lennart/projects/pulseaudio/doxygen/pacat-simple_8c-example.html)

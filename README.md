@@ -2,10 +2,18 @@
 
 ### Getting Started
 
-```bash
-rustc -C opt-level=3 main.rs
-./main
-```
+1. **Preview in Real-Time**
+
+   ```bash
+   ./build
+   ./yuv4mpeg2 preview
+   ```
+
+2. **Render Video to Output File**
+
+   ```bash
+   ./render.sh
+   ```
 
 Running these commands will generate a file named `output.y4m` in **YUV4MPEG2** format. You can play this file using VLC or most other video players.
 
