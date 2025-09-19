@@ -12,7 +12,7 @@ use std::io::{self, Write};
 
 type Result<T> = result::Result<T, ()>;
 
-pub fn chop_u32(content: &mut &[u8]) -> u32 {
+fn chop_u32(content: &mut &[u8]) -> u32 {
     let result = u32::from_le_bytes(content[0..4].try_into().unwrap());
     *content = &content[4..];
     return result;
@@ -91,7 +91,7 @@ fn chop_entry<'a>(content: &mut &'a [u8]) -> Entry<'a> {
     }
 }
 
-pub fn pad_size(size: usize, width: usize) -> usize {
+fn pad_size(size: usize, width: usize) -> usize {
     (size + width - 1) / width * width
 }
 
@@ -123,10 +123,10 @@ const vids: u32 = 0x73646976;
 const auds: u32 = 0x73647561;
 const movi: u32 = 0x69766f6d;
 
-pub type WORD = u16;
-pub type DWORD = u32;
-pub type LONG = i32;
-pub type SHORT = i16;
+type WORD = u16;
+type DWORD = u32;
+type LONG = i32;
+type SHORT = i16;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
