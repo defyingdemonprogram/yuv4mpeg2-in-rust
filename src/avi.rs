@@ -597,6 +597,68 @@ pub fn fabricate_avi_file(file_path: &str, movi_bytes: &[u8], frames_count: usiz
     fs::write(file_path, &riff)
 }
 
+#[derive(Default)]
+struct FrameBGR24 {
+    pixels: Vec<u8>,
+}
+
+impl FrameBGR24 {
+    fn from_canvas(&mut self, canvas: &[u32]) {
+        self.pixels.clear();
+        for pixel in canvas {
+            // bgr in little endian: xxrrggbb
+            let r = ((pixel >> (8*2)) & 0xFF) as u8;
+            let b = ((pixel >> (8*0)) & 0xFF) as u8;
+            let g = ((pixel >> (8*1)) & 0xFF) as u8;
+            self.pixels.push(b);
+            self.pixels.push(g);
+            self.pixels.push(r);
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Container {
+    frame_bgr24: FrameBGR24,
+    movi: Vec<u8>,
+    frame_count: usize,
+    width: usize,
+    height: usize,
+    fps: usize,
+}
+
+impl Container {
+    pub fn start(&mut self, width: usize, height: usize, fps: usize) {
+        self.frame_count = 0;
+        self.movi.clear();
+        self.width = width;
+        self.height = height;
+        self.fps = fps;
+    }
+
+    pub fn save_frame(&mut self, canvas: &[u32], sound: &[f32]) -> io::Result<()> {
+        self.frame_count += 1;
+        self.frame_bgr24.from_canvas(canvas);
+
+        write_chunk(&mut self.movi, &Chunk {
+            id: FOURCC::from_str("00dc").unwrap(),
+            content: &self.frame_bgr24.pixels,
+        })?;
+
+        write_chunk(&mut self.movi, &Chunk {
+            id: FOURCC::from_str("01wb").unwrap(),
+            content: unsafe {
+                slice::from_raw_parts(sound.as_ptr() as *const u8, sound.len()*size_of::<f32>())
+            }
+        })?;
+        Ok(())
+    }
+
+    pub fn finish(&mut self, file_path: &str) -> io::Result<()> {
+        fabricate_avi_file(file_path, &self.movi, self.frame_count)
+    }
+}
+
 pub fn main() -> Result<()> {
     let file_path = "./output.avi";
     // fabricate_avi_file("./output.fab.avi", &[], 0).unwrap(); 
