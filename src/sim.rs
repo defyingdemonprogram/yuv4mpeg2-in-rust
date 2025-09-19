@@ -9,6 +9,7 @@ const SPLIT_REDUCE_FACTOR: f32 = 0.90;
 const BEEP_DURATION: f32 = 0.2;
 const BEEP_VOLUME: f32 = 0.05;
 
+#[derive(Copy, Clone)]
 struct Rect {
     x: f32,
     y: f32,
@@ -32,6 +33,36 @@ impl Rect {
 
     fn area(&self) -> f32 {
         self.w.abs() * self.h.abs()
+    }
+
+    #[allow(dead_code)]
+    fn bounce(self, orient: Orient) -> Rect {
+        match orient {
+            Orient::Vert => {
+                let left = Rect {
+                x: self.x,
+                y: self.y,
+                dx: self.dx,
+                dy: -self.dy,
+                w: self.w,
+                h: self.h,
+                note: self.note,
+                };
+                left
+            },
+            Orient::Horz => {
+                let left = Rect {
+                    x: self.x,
+                    y: self.y,
+                    dx: -self.dx,
+                    dy: self.dy,
+                    w: self.w,
+                    h: self.h,
+                    note: self.note,
+                };
+                left
+            },
+        }
     }
 
     fn split(self, orient: Orient) -> (Rect, Rect) {
@@ -158,13 +189,21 @@ struct Beep {
     duration: f32,
 }
 
-#[derive(Default)]
 struct Beeper {
     beeps: Vec<Beep>,
     time: f32,
+    g: f32,
 }
 
 impl Beeper {
+    fn new() -> Self {
+        Self {
+            beeps: Vec::new(),
+            time:0.0,
+            g: f32::MIN,
+        }
+    }
+
     fn beep(&mut self, freq: f32, duration: f32) {
         self.beeps.push(Beep{freq, duration})
     }
@@ -189,6 +228,12 @@ impl Beeper {
                     *sample += (2.0 * PI * beep.freq * self.time).sin() * BEEP_VOLUME * fader;
                     beep.duration -= sample_step;
                 }
+            }
+
+            self.g = sample.abs().max(self.g);
+
+            if self.g > 1.0 {
+                *sample /= self.g * self.g * self.g;
             }
             self.time += sample_step;
         }
@@ -222,7 +267,7 @@ impl State {
             to_split: Vec::new(),
             width,
             height,
-            beeper: Beeper::default(),
+            beeper: Beeper::new(),
         }
     }
 
@@ -246,13 +291,14 @@ impl State {
         for (index, orient) in self.to_split.iter().rev() {
             let rect = self.rects.remove(*index);
             self.beeper.beep(freq_of_note(rect.note), BEEP_DURATION);
+            // self.rects.push(rect.bounce(*orient));
 
             let (left, right) = rect.split(*orient);
             if self.rects.len() < RECTS_CAP && left.area() >= RECT_AREA_THRESHOLD {
                 self.rects.push(left);
             }
             if self.rects.len() < RECTS_CAP && right.area() >= RECT_AREA_THRESHOLD {
-                self.rects.push(right);
+               self.rects.push(right);
             }
         }
         self.to_split.clear();

@@ -1,5 +1,187 @@
-main
-*.y4m
-*.pcm
-*.mp4
-yuv4mpeg2
+Thanks! Based on the expanded information from Microsoft's AVI RIFF File Reference, here's a comprehensive and rewritten summary that integrates both your original content and the added details. This version is clear, accurate, and includes all key concepts in an organized manner:
+
+---
+
+## **AVI File Format (RIFF-based)**
+
+The **AVI (Audio Video Interleave)** file format is a multimedia container format developed by Microsoft, built on the **RIFF (Resource Interchange File Format)** specification. AVI files are commonly used to store synchronized audio and video streams for playback, editing, and capture.
+
+> 🔍 **Note:** AVI is a legacy format used with **DirectShow**, which has been superseded by **Media Foundation** components such as `MediaPlayer`, `IMFMediaEngine`, and `Audio/Video Capture`. Microsoft recommends using Media Foundation for new development.
+
+---
+
+### **Structure Overview**
+
+AVI files are structured as a **RIFF** file, which consists of a RIFF header followed by one or more **chunks** and **lists**. The file must begin with a RIFF header identifying it as an `'AVI '` file.
+
+```text
+RIFF ('AVI '
+      LIST ('hdrl' ...)
+      LIST ('movi' ...)
+      ['idx1' (<AVI Index>)]
+     )
+```
+
+### **Key Components**
+
+#### `'hdrl'` – Header List
+
+Defines the overall format and stream configuration of the AVI file.
+
+* `'avih'` – Main AVI header (`AVIMAINHEADER`)
+* `'strl'` – Stream list(s), one per stream:
+
+  * `'strh'` – Stream header (`AVISTREAMHEADER`)
+  * `'strf'` – Stream format (e.g., `BITMAPINFO` or `WAVEFORMATEX`)
+  * `[ 'strd' ]` – Codec-specific header data (optional)
+  * `[ 'strn' ]` – Null-terminated stream name (optional)
+
+#### `'movi'` – Movie List
+
+Contains the actual audio and video data (stream frames), which may be stored:
+
+* Directly as data **chunks**
+* Grouped into `'rec '` lists for interleaved playback (common for CD-ROM delivery)
+
+Example:
+
+```c
+LIST ('movi'
+      {
+        '00wb' (Audio Data)
+        '01dc' (Compressed Video Frame)
+        LIST ('rec '
+              '00wb' (...)
+              '01dc' (...)
+             )
+        ...
+      }
+)
+```
+
+#### `'idx1'` – Legacy Index (Optional)
+
+* Lists data chunk locations using an `AVIOLDINDEX` structure.
+* Enables fast seeking and random access.
+* If present, set the `AVIF_HASINDEX` flag in `AVIMAINHEADER`.
+
+---
+
+### **FOURCC Codes (Four-Character Codes)**
+
+FOURCCs are 32-bit identifiers created by concatenating four ASCII characters.
+
+* Example: `'abcd'` → `0x64636261` (on little-endian systems)
+* Valid FOURCCs can include spaces (e.g., `' abc'`).
+* AVI uses FOURCCs extensively to tag data chunks, stream types, list types, etc.
+
+#### **Stream Chunk Identifiers**
+
+Each data chunk uses a FOURCC composed of:
+
+* **Two-digit stream number** (e.g., `00`, `01`)
+* **Two-character type code**:
+
+  | Code | Description              |
+  | ---- | ------------------------ |
+  | `db` | Uncompressed video frame |
+  | `dc` | Compressed video frame   |
+  | `pc` | Palette change           |
+  | `wb` | Audio data               |
+
+Example:
+
+* `'00wb'`: Audio data for stream 0
+* `'01dc'`: Compressed video frame for stream 1
+
+---
+
+### **Stream and Format Headers**
+
+* **Main Header (`'avih'`)**: Global file info — frame rate, dimensions, number of streams.
+* **Stream Header (`'strh'`)**: Type (audio/video), stream ID, flags, etc.
+* **Format Chunk (`'strf'`)**:
+
+  * For video: `BITMAPINFO` (with optional palette)
+  * For audio: `WAVEFORMATEX`
+* **Additional Chunks**:
+
+  * `'strd'`: Codec-specific configuration (opaque to applications)
+  * `'strn'`: Human-readable stream name
+
+Stream chunks in `'hdrl'` are mapped by order:
+
+* First `'strl'` → stream 0
+* Second `'strl'` → stream 1
+* ...
+
+---
+
+### **Indexing (AVI 1.0 vs AVI 2.0)**
+
+#### **AVI 1.0 Index (`'idx1'`)**
+
+* Simple index with flat entries
+* Refers to `'movi'` chunks
+* Uses `AVIOLDINDEX` structure
+
+#### **AVI 2.0 Index (OpenDML Extension)**
+
+* Supports larger files and advanced indexing
+* Can be:
+
+  * A single `'indx'` chunk
+  * Multiple index segments embedded in `'movi'`, tracked by a super index (`AVIMETAINDEX`)
+
+> 📘 OpenDML extensions are not described here. Refer to the **OpenDML AVI File Format Extensions** for details.
+
+---
+
+### **Optional / Special Chunks**
+
+* **'JUNK'** chunks: Used for alignment. Ignored by applications.
+* **'rec '** lists: Help organize interleaved data for optimized playback.
+* **Palette Change (`'pc'`)**: Used to dynamically update color palettes. Set `AVISF_VIDEO_PALCHANGES` flag in stream header if used.
+
+---
+
+### **Summary: AVI File Structure Example**
+
+```c
+RIFF ('AVI '
+      LIST ('hdrl'
+            'avih' (<AVIMAINHEADER>)
+            LIST ('strl'
+                  'strh' (<AVISTREAMHEADER>)
+                  'strf' (<Stream Format>)
+                  [ 'strd' (<Codec Config>) ]
+                  [ 'strn' (<Stream Name>) ]
+                 )
+             ...
+           )
+      LIST ('movi'
+            {
+              SubChunk |
+              LIST ('rec '
+                    SubChunk1
+                    SubChunk2
+                   )
+              ...
+            }
+           )
+      [ 'idx1' (<AVIOLDINDEX>) ]
+     )
+```
+
+---
+
+### 🔗 **Related Topics**
+
+* **Media Foundation** – Modern replacement for DirectShow
+* **OpenDML AVI Extensions** – For advanced indexing and large file support
+* **BITMAPINFO & WAVEFORMATEX** – Structures defining video/audio formats
+* **AVIMAINHEADER, AVISTREAMHEADER** – Core metadata structures
+
+---
+
+Would you like this formatted as a downloadable PDF, Markdown file, or HTML documentation page?

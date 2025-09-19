@@ -1,7 +1,10 @@
+#![allow(non_camel_case_types)]
+
 use std::ffi::{c_void, CString, CStr};
 use std::os::raw::{c_char, c_int, c_uint, c_double, c_float};
 use std::ptr::{null, null_mut};
 use std::str;
+use super::config::*;
 
 type GLFWwindow = c_void;
 type GLFWmonitor = c_void;
@@ -108,7 +111,6 @@ extern "C" {
 }
 
 #[repr(C)]
-#[allow(non_camel_case_types)]
 #[allow(dead_code)]
 enum pa_stream_direction {
     PA_STREAM_NODIRECTION,
@@ -118,7 +120,6 @@ enum pa_stream_direction {
 }
 
 #[repr(C)]
-#[allow(non_camel_case_types)]
 #[allow(dead_code)]
 enum pa_sample_format {
     PA_SAMPLE_U8,
@@ -210,35 +211,14 @@ unsafe fn link_shaders_into_program(shaders: &[GLuint]) -> GLuint {
     program
 }
 
-const WIDTH: usize = 800;
-const HEIGHT: usize = 600;
-const FPS: usize = 60;
 const DELTA_TIME: f32 = 1.0 / FPS as f32;
-const SAMPLE_RATE: usize = 48000;
-
-use std::fs::File;
-use std::io;
-use std::io::Write;
-
-#[allow(dead_code)]
-fn save_pixels_as_ppm(file_path: &str, pixels: &[u32], stride: usize) -> io::Result<()> {
-    let mut sink = File::create(file_path)?;
-    write!(&mut sink, "P6\n{} {} 255\n", stride, pixels.len() / stride)?;
-    for pixel in pixels {
-        let r = ((*pixel >> 8*2) & 0xFF) as u8;
-        let g = ((*pixel >> 8*1) & 0xFF) as u8;
-        let b = ((*pixel >> 8*0) & 0xFF) as u8;
-        sink.write(&[r, g, b])?;
-    }
-    Ok(())
-}
 
 pub fn main() {
     use super::sim::*;
     
-    let mut state = State::new(WIDTH as f32, HEIGHT as f32);
-    let mut canvas = vec![0; WIDTH * HEIGHT];
-    let mut sound = vec![0.0; (DELTA_TIME * SAMPLE_RATE as f32).floor() as usize];
+    let mut state = State::new(CANVAS_WIDTH as f32, CANVAS_HEIGHT as f32);
+    let mut canvas = vec![0; CANVAS_WIDTH * CANVAS_HEIGHT];
+    let mut sound = vec![0.0; (DELTA_TIME * SOUND_SAMPLE_RATE as f32).floor() as usize];
 
     unsafe {
         use self::pa_stream_direction::*;
@@ -250,7 +230,7 @@ pub fn main() {
 
         let ss = pa_sample_spec {
             format: PA_SAMPLE_FLOAT32LE,
-            rate: SAMPLE_RATE as u32,
+            rate: SOUND_SAMPLE_RATE as u32,
             channels: 1,
         };
 
@@ -283,7 +263,7 @@ pub fn main() {
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
 
         let title = CString::new("Sample Window").unwrap();
-        let window = glfwCreateWindow(WIDTH as c_int, HEIGHT as c_int, title.as_ptr(), null_mut(), null_mut());
+        let window = glfwCreateWindow(CANVAS_WIDTH as c_int, CANVAS_HEIGHT as c_int, title.as_ptr(), null_mut(), null_mut());
         println!("[INFO]: Created window {:?}", window);
 
         glfwSetKeyCallback(window, glfw_keyboard_callback);
@@ -303,8 +283,8 @@ pub fn main() {
         glTexImage2D(GL_TEXTURE_2D,
                      0,
                      GL_RGBA as i32,
-                     WIDTH as GLint,
-                     HEIGHT as GLint,
+                     CANVAS_WIDTH as GLint,
+                     CANVAS_HEIGHT as GLint,
                      0,
                      GL_RGBA,
                      GL_UNSIGNED_BYTE,
@@ -358,18 +338,18 @@ pub fn main() {
             glUniform1f(time_uniform_location, glfwGetTime() as f32);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
             
-            canvas.fill(0x181818);
-            state.render(&mut canvas, WIDTH);
+            canvas.fill(BACKGROUND);
+            state.render(&mut canvas, CANVAS_WIDTH);
             glTexSubImage2D(GL_TEXTURE_2D,
                             0, 0, 0,
-                            WIDTH as GLsizei,
-                            HEIGHT as GLsizei,
+                            CANVAS_WIDTH as GLsizei,
+                            CANVAS_HEIGHT as GLsizei,
                             GL_RGBA,
                             GL_UNSIGNED_BYTE,
                             canvas.as_ptr() as *const GLvoid);
 
             sound.fill(0.0);
-            state.sound(&mut sound, SAMPLE_RATE);
+            state.sound(&mut sound, SOUND_SAMPLE_RATE);
             pa_simple_write(s, sound.as_ptr() as *const c_void, 4 * sound.len() as u64, &mut error);
 
             state.update(1.0 / 60.0);
