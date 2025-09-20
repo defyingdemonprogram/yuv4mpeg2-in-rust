@@ -29,7 +29,7 @@ const GLFW_CONTEXT_VERSION_MAJOR: c_int = 0x00022002;
 const GLFW_CONTEXT_VERSION_MINOR: c_int = 0x00022003;
 
 #[link(name="glfw")]
-extern "C" {
+unsafe extern "C" {
     fn glfwInit() -> c_int;
     fn glfwTerminate();
 
@@ -72,7 +72,7 @@ type GLfloat = c_float;
 type GLvoid = c_void;
 
 #[link(name="GL")]
-extern "C" {
+unsafe extern "C" {
     fn glClearColor(red: GLclampf, green: GLclampf, blue: GLclampf, alpha: GLclampf);
     fn glClear(mask: GLbitfield);
     fn glCreateShader(typ: GLenum) -> GLuint;
@@ -152,7 +152,7 @@ type pa_buffer_attr = *mut c_void;
 
 #[link(name="pulse")]
 #[link(name="pulse-simple")]
-extern "C" {
+unsafe extern "C" {
     fn pa_simple_new(server: *const c_char, name: *const c_char,
                      dir: pa_stream_direction,
                      dev: *const c_char,

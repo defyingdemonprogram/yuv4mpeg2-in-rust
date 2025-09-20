@@ -45,27 +45,30 @@ impl fmt::Display for FOURCC {
 }
 
 impl fmt::Debug for FOURCC {
-        fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> result::Result<(), fmt::Error> {
-            fmt::Display::fmt(self, fmt)
-        }
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> result::Result<(), fmt::Error> {
+        fmt::Display::fmt(self, fmt)
+    }
 }
-
 
 #[derive(Debug)]
 pub struct Chunk<'a> {
     pub id: FOURCC,
-    pub content: &'a [u8]
+    pub content: &'a [u8],
 }
 
 #[derive(Debug)]
 pub struct List<'a> {
     r#type: FOURCC,
-    content: &'a [u8]
+    content: &'a [u8],
 }
 
 enum Entry<'a> {
     Chunk(Chunk<'a>),
     List(List<'a>),
+}
+
+fn pad_size(size: usize, width: usize) -> usize {
+    (size + width - 1) / width * width
 }
 
 fn chop_entry<'a>(content: &mut &'a [u8]) -> Entry<'a> {
@@ -80,7 +83,7 @@ fn chop_entry<'a>(content: &mut &'a [u8]) -> Entry<'a> {
         (*content) = &(*content)[size_padded..];
         Entry::Chunk(chunk)
     } else {
-        let size = chop_u32(content) as usize - size_of::<u32>();
+        let size = chop_u32(content) as usize - mem::size_of::<u32>();
         let r#type = FOURCC::from_u32(chop_u32(content));
         let list = List {
             r#type,
@@ -90,11 +93,6 @@ fn chop_entry<'a>(content: &mut &'a [u8]) -> Entry<'a> {
         Entry::List(list)
     }
 }
-
-fn pad_size(size: usize, width: usize) -> usize {
-    (size + width - 1) / width * width
-}
-
 
 fn chop_list<'a>(content: &mut &'a [u8]) -> List<'a> {
     match chop_entry(content) {
@@ -110,6 +108,7 @@ fn chop_chunk<'a>(content: &mut &'a [u8]) -> Chunk<'a> {
     }
 }
 
+// AVI FOURCC constants
 const RIFF: u32 = 0x46464952;
 const AVI_: u32 = 0x20495641;
 const LIST: u32 = 0x5453494c;
@@ -258,14 +257,14 @@ impl fmt::Display for Padding {
 
 fn transmute_struct_to_chunk<'a, T>(id: FOURCC, s: &'a T) -> Chunk<'a> {
     let content = unsafe {
-        slice::from_raw_parts(mem::transmute::<&'a T, *const u8>(s), size_of::<T>())
+        slice::from_raw_parts(mem::transmute::<&'a T, *const u8>(s), mem::size_of::<T>())
     };
     Chunk {id, content}
 }
 
 fn transmute_chunk_to_struct<'a, T>(chunk: &Chunk<'a>) -> &'a T {
-    let expected = size_of::<T>();
-    let actual = chunk.content.len() as usize;
+    let expected = mem::size_of::<T>();
+    let actual = chunk.content.len();
     assert!(
         expected <= actual,
         "Unexpected chunk size. Expected size of structure {}, but got {}",
@@ -293,9 +292,9 @@ fn parse_strl(mut content: &[u8], level: usize) {
         auds => {
             let header = transmute_chunk_to_struct::<WaveFormatExtensible>(&chunk);
             print!("{:#?}", Indent {value: header, indent: level*2});
-            println!("{}sizeof(WaveFormatEx) == {}", Padding(level*2), size_of::<WaveFormatExtensible>());
+            println!("{}sizeof(WaveFormatEx) == {}", Padding(level*2), mem::size_of::<WaveFormatExtensible>());
         }
-        _ => unreachable!("{}", header.fccType)
+        _ => unreachable!("Unexpected stream type: {}", header.fccType)
     }
 }
 
@@ -326,7 +325,7 @@ fn dump_all_chunks_with_id(mut content: &[u8], id: u32, level: usize, file_path:
     while content.len() > 0 {
         let chunk = chop_chunk(&mut content);
         if chunk.id.to_u32() == id {
-            let _ = buffer.write(chunk.content);
+            let _ = buffer.write_all(chunk.content);
             chunk_count += 1;
         }
     }
@@ -516,22 +515,22 @@ const HARDCODED_WAVEFORMATEXTENSIBLE: WaveFormatExtensible = WaveFormatExtensibl
 };
 
 fn write_list<'a>(sink: &mut impl io::Write, list: &List<'a>) -> io::Result<()> {
-    sink.write(&LIST.to_le_bytes())?;
-    let list_size = (list.content.len() + size_of::<FOURCC>()) as u32;
-    sink.write(&list_size.to_le_bytes())?;
-    sink.write(&list.r#type.to_u32().to_le_bytes())?;
-    sink.write(list.content)?;
+    sink.write_all(&LIST.to_le_bytes())?;
+    let list_size = (list.content.len() + mem::size_of::<FOURCC>()) as u32;
+    sink.write_all(&list_size.to_le_bytes())?;
+    sink.write_all(&list.r#type.to_u32().to_le_bytes())?;
+    sink.write_all(list.content)?;
     Ok(())
 }
 
 pub fn write_chunk<'a>(sink: &mut impl io::Write, chunk: &Chunk<'a>) -> io::Result<()> {
-    sink.write(&chunk.id.to_u32().to_le_bytes())?;
+    sink.write_all(&chunk.id.to_u32().to_le_bytes())?;
     let chunk_size = chunk.content.len() as u32;
-    sink.write(&chunk_size.to_le_bytes())?;
-    sink.write(chunk.content)?;
+    sink.write_all(&chunk_size.to_le_bytes())?;
+    sink.write_all(chunk.content)?;
 
     if chunk_size % 2 != 0 {
-        sink.write(&[0])?;
+        sink.write_all(&[0])?;
     }
     Ok(())
 }
@@ -573,7 +572,7 @@ fn fabricate_hdrl(frames_count: usize) -> io::Result<Vec<u8>> {
 
 fn fabricate_avi(movi_bytes: &[u8], frames_count: usize) -> io::Result<Vec<u8>> {
     let mut avi: Vec<u8> = Vec::new();
-    avi.write(&AVI_.to_le_bytes())?;
+    avi.write_all(&AVI_.to_le_bytes())?;
     write_list(&mut avi, &List {
         r#type: FOURCC::from_u32(hdrl),
         content: &fabricate_hdrl(frames_count)?,
@@ -588,13 +587,15 @@ fn fabricate_avi(movi_bytes: &[u8], frames_count: usize) -> io::Result<Vec<u8>> 
 pub fn fabricate_avi_file(file_path: &str, movi_bytes: &[u8], frames_count: usize) -> io::Result<()> {
     let mut riff: Vec<u8> = Vec::new();
 
-    write_chunk(&mut riff, &Chunk {
-        id: FOURCC::from_u32(RIFF),
-        content: &fabricate_avi(movi_bytes, frames_count)?,
-    })?;
+    let avi_payload = fabricate_avi(movi_bytes, frames_count)?;
+    let riff_size = avi_payload.len() as u32; // Size of everything after RIFF + size field (includes 'AVI ')
+    riff.write_all(&RIFF.to_le_bytes())?;
+    riff.write_all(&riff_size.to_le_bytes())?;
+    riff.write_all(&avi_payload)?; // Starts with 'AVI ', then hdrl, movi, etc.
 
     println!("[INFO]: Generating {file_path}...");
-    fs::write(file_path, &riff)
+    fs::write(file_path, &riff)?;
+    Ok(())
 }
 
 #[derive(Default)]
@@ -648,7 +649,7 @@ impl Container {
         write_chunk(&mut self.movi, &Chunk {
             id: FOURCC::from_str("01wb").unwrap(),
             content: unsafe {
-                slice::from_raw_parts(sound.as_ptr() as *const u8, sound.len()*size_of::<f32>())
+                slice::from_raw_parts(sound.as_ptr() as *const u8, sound.len()*mem::size_of::<f32>())
             }
         })?;
         Ok(())

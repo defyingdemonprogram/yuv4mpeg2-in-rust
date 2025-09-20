@@ -5,14 +5,15 @@
 1. **Preview in Real-Time**
 
    ```bash
-   ./build
-   ./yuv4mpeg2 preview
+   cargo run --release -- preview
    ```
 
 2. **Render Video to Output File**
 
    ```bash
-   ./render.sh
+   cargo run --release -- render
+   # Alternatively, after running cargo:
+   ./target/release/yuv4mpeg2 render
    ```
 
 Running these commands will generate a file named `output.y4m` in **YUV4MPEG2** format. You can play this file using VLC or most other video players.
@@ -22,6 +23,10 @@ Running these commands will generate a file named `output.y4m` in **YUV4MPEG2** 
 * **YUV4MPEG2** – A simple video file format that stores uncompressed video frames in YUV color space.
 * **YCbCr** – A color format where Y is brightness, and Cb/Cr are color components. It’s commonly used in video compression.
 
+**Note**: We can conveert the video in the avi container using the ffmpeg. But output will be different.
+```bash
+ffmpeg -y -i output.y4m -f f32le -ar 48.0k -ac 1 -i output.pcm -c:v rawvideo -c:a pcm_f32le output.avi
+```
 ### References
 
 * [Netpbm - Wikipedia](https://en.wikipedia.org/wiki/Netpbm) – Defines simple graphics formats like PBM, PGM, and PPM.
