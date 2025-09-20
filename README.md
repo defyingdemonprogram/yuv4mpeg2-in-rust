@@ -18,6 +18,14 @@
 
 Running these commands will generate a file named `output.y4m` in **YUV4MPEG2** format. You can play this file using VLC or most other video players.
 
+### Demo Video Generated
+
+
+https://github.com/user-attachments/assets/0657ff4c-b540-4290-a4ff-c8787a597347
+
+
+(converted to mp4 so that github can render it)
+
 ### What It Means
 
 * **YUV4MPEG2** – A simple video file format that stores uncompressed video frames in YUV color space.
