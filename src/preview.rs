@@ -177,38 +177,42 @@ fn shader_type_name(shader_type: GLenum) -> &'static str {
     }
 }
 
-unsafe fn compile_shader_from_source(shader_type: GLenum, source: &str) -> GLuint {
-    let shader = glCreateShader(shader_type);
-    let source_cstr = CString::new(source).unwrap();
-    glShaderSource(shader, 1, &source_cstr.as_ptr(), null_mut());
-    glCompileShader(shader);
-    
-    let mut compiled = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &mut compiled);
-    if compiled == 0 {
-        let mut info_log: [u8; 1024] = [0; 1024];
-        let mut length: GLsizei = 0;
-        glGetShaderInfoLog(shader, info_log.len() as i32, &mut length, info_log.as_mut_ptr());
-        panic!("Could not compile {} Shader: {}", shader_type_name(shader_type), str::from_utf8(&info_log[0..length as usize]).unwrap());
+fn compile_shader_from_source(shader_type: GLenum, source: &str) -> GLuint {
+    unsafe {
+        let shader = glCreateShader(shader_type);
+        let source_cstr = CString::new(source).unwrap();
+        glShaderSource(shader, 1, &source_cstr.as_ptr(), null_mut());
+        glCompileShader(shader);
+        
+        let mut compiled = 0;
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &mut compiled);
+        if compiled == 0 {
+            let mut info_log: [u8; 1024] = [0; 1024];
+            let mut length: GLsizei = 0;
+            glGetShaderInfoLog(shader, info_log.len() as i32, &mut length, info_log.as_mut_ptr());
+            panic!("Could not compile {} Shader: {}", shader_type_name(shader_type), str::from_utf8(&info_log[0..length as usize]).unwrap());
+        }
+        shader
     }
-    shader
 }
 
-unsafe fn link_shaders_into_program(shaders: &[GLuint]) -> GLuint {
-    let program = glCreateProgram();
-    for shader in shaders {
-        glAttachShader(program, *shader);
+fn link_shaders_into_program(shaders: &[GLuint]) -> GLuint {
+    unsafe {
+        let program = glCreateProgram();
+        for shader in shaders {
+            glAttachShader(program, *shader);
+        }
+        glLinkProgram(program);
+        let mut linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &mut linked);
+        if linked == 0 {
+            let mut info_log: [u8; 1024] = [0; 1024];
+            let mut length: GLsizei = 0;
+            glGetProgramInfoLog(program, info_log.len() as i32, &mut length, info_log.as_mut_ptr());
+            panic!("Could not link shader program: {}", str::from_utf8(&info_log[0..length as usize]).unwrap());
+        }
+        program
     }
-    glLinkProgram(program);
-    let mut linked = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &mut linked);
-    if linked == 0 {
-        let mut info_log: [u8; 1024] = [0; 1024];
-        let mut length: GLsizei = 0;
-        glGetProgramInfoLog(program, info_log.len() as i32, &mut length, info_log.as_mut_ptr());
-        panic!("Could not link shader program: {}", str::from_utf8(&info_log[0..length as usize]).unwrap());
-    }
-    program
 }
 
 const DELTA_TIME: f32 = 1.0 / FPS as f32;
