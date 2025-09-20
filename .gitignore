@@ -3,4 +3,5 @@ main
 *.pcm
 *.mp4
 yuv4mpeg2
-./target
+target/
+Cargo.lock
